@@ -3,12 +3,22 @@ import { ItemView } from "obsidian";
 // View type constant for registration.
 export const CHAT_VIEW_TYPE = "claude-code-chat-view";
 
+// Supported agent providers.
+export type AgentProvider = "claude" | "codex";
+
 // Plugin settings interface.
 export interface ClaudeCodeSettings {
-  // API Configuration.
+  // Provider selection.
+  provider: AgentProvider;
+
+  // Claude API Configuration.
   apiKey: string;
   baseUrl: string;
   model: string;
+
+  // OpenAI/Codex API Configuration.
+  openaiApiKey: string;
+  codexModel: string;
 
   // Permissions.
   autoApproveVaultReads: boolean;
@@ -30,9 +40,12 @@ export interface ClaudeCodeSettings {
 
 // Default settings values.
 export const DEFAULT_SETTINGS: ClaudeCodeSettings = {
+  provider: "claude",
   apiKey: "",
   baseUrl: "",
   model: "sonnet",
+  openaiApiKey: "",
+  codexModel: "codex-mini",
   autoApproveVaultReads: true,
   autoApproveVaultWrites: true,  // Default to auto-approve for better UX.
   requireBashApproval: true,

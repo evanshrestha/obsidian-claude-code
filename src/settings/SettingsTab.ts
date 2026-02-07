@@ -1,5 +1,10 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
 import type ClaudeCodePlugin from "../main";
+import { CHAT_VIEW_TYPE } from "../types";
+import { ChatView } from "../views/ChatView";
 
 export class ClaudeCodeSettingTab extends PluginSettingTab {
   plugin: ClaudeCodePlugin;
@@ -15,7 +20,34 @@ export class ClaudeCodeSettingTab extends PluginSettingTab {
 
     containerEl.createEl("h2", { text: "Claude Code Settings" });
 
+    // Provider Selection.
+    containerEl.createEl("h3", { text: "Provider" });
+
+    new Setting(containerEl)
+      .setName("AI Provider")
+      .setDesc("Choose between Claude (Anthropic) or Codex (OpenAI)")
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption("claude", "Claude (Anthropic)")
+          .addOption("codex", "Codex (OpenAI)")
+          .setValue(this.plugin.settings.provider || "claude")
+          .onChange(async (value) => {
+            this.plugin.settings.provider = value as "claude" | "codex";
+            await this.plugin.saveSettings();
+            // Refresh any open chat views to use the new provider.
+            for (const leaf of this.app.workspace.getLeavesOfType(CHAT_VIEW_TYPE)) {
+              if (leaf.view instanceof ChatView) {
+                leaf.view.refreshProvider();
+              }
+            }
+            this.display(); // Re-render to show provider-specific settings.
+          })
+      );
+
+    const isCodex = this.plugin.settings.provider === "codex";
+
     // API Configuration Section.
+    if (!isCodex) {
     containerEl.createEl("h3", { text: "Authentication" });
 
     // Check for environment variables.
@@ -96,21 +128,109 @@ export class ClaudeCodeSettingTab extends PluginSettingTab {
         cls: "mod-warning",
       });
     });
+    }
 
-    new Setting(containerEl)
-      .setName("Model")
-      .setDesc("Claude model to use for conversations")
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("sonnet", "Sonnet (Faster)")
-          .addOption("opus", "Opus (More capable)")
-          .addOption("haiku", "Haiku (Fastest)")
-          .setValue(this.plugin.settings.model || "sonnet")
-          .onChange(async (value) => {
-            this.plugin.settings.model = value;
-            await this.plugin.saveSettings();
-          })
-      );
+    if (isCodex) {
+      // Codex Authentication Section.
+      containerEl.createEl("h3", { text: "Authentication" });
+
+      const hasEnvOpenaiKey = !!process.env.OPENAI_API_KEY;
+      let hasCliAuth = false;
+      try {
+        const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+        hasCliAuth = fs.existsSync(path.join(codexHome, "auth.json"));
+      } catch { /* ignore */ }
+
+      if (hasCliAuth) {
+        const envNotice = containerEl.createDiv({ cls: "claude-code-env-notice" });
+        envNotice.createEl("p", {
+          text: "Using Codex CLI authentication (from 'codex auth').",
+          cls: "mod-success",
+        });
+      } else if (hasEnvOpenaiKey) {
+        const envNotice = containerEl.createDiv({ cls: "claude-code-env-notice" });
+        envNotice.createEl("p", {
+          text: "Using API key from OPENAI_API_KEY environment variable.",
+          cls: "mod-success",
+        });
+      }
+
+      new Setting(containerEl)
+        .setName("OpenAI API Key")
+        .setDesc(
+          hasCliAuth || hasEnvOpenaiKey
+            ? "Optional: Override existing authentication with a specific key"
+            : "Your OpenAI API key, or run 'codex auth' in your terminal"
+        )
+        .addText((text) =>
+          text
+            .setPlaceholder(hasCliAuth ? "(using CLI auth)" : hasEnvOpenaiKey ? "(using env var)" : "sk-...")
+            .setValue(this.plugin.settings.openaiApiKey)
+            .onChange(async (value) => {
+              this.plugin.settings.openaiApiKey = value;
+              await this.plugin.saveSettings();
+            })
+        )
+        .then((setting) => {
+          const inputEl = setting.controlEl.querySelector("input");
+          if (inputEl) {
+            inputEl.type = "password";
+          }
+        });
+
+      // Codex CLI auth info.
+      const authInfoEl = containerEl.createDiv({ cls: "claude-code-auth-info" });
+      authInfoEl.createEl("details", {}, (details) => {
+        details.createEl("summary", { text: "Using a ChatGPT subscription?" });
+        details.createEl("p", {
+          text: "ChatGPT Plus, Pro, and Team plans include Codex. To authenticate:",
+        });
+        const steps = details.createEl("ol");
+        steps.createEl("li", {
+          text: "Run 'codex auth' in your terminal",
+        });
+        steps.createEl("li", {
+          text: "Follow the browser-based login flow",
+        });
+        steps.createEl("li", { text: "Restart Obsidian to pick up the credentials" });
+        details.createEl("p", {
+          text: "This stores credentials in ~/.codex/auth.json. An explicit API key in settings takes precedence.",
+          cls: "mod-warning",
+        });
+      });
+    }
+
+    if (isCodex) {
+      new Setting(containerEl)
+        .setName("Model")
+        .setDesc("Codex model to use for conversations")
+        .addDropdown((dropdown) =>
+          dropdown
+            .addOption("codex-mini", "Codex Mini (Fastest)")
+            .addOption("gpt-5.2-codex", "GPT-5.2 Codex")
+            .addOption("gpt-5.3-codex", "GPT-5.3 Codex (Recommended)")
+            .setValue(this.plugin.settings.codexModel || "codex-mini")
+            .onChange(async (value) => {
+              this.plugin.settings.codexModel = value;
+              await this.plugin.saveSettings();
+            })
+        );
+    } else {
+      new Setting(containerEl)
+        .setName("Model")
+        .setDesc("Claude model to use for conversations")
+        .addDropdown((dropdown) =>
+          dropdown
+            .addOption("sonnet", "Sonnet (Faster)")
+            .addOption("opus", "Opus (More capable)")
+            .addOption("haiku", "Haiku (Fastest)")
+            .setValue(this.plugin.settings.model || "sonnet")
+            .onChange(async (value) => {
+              this.plugin.settings.model = value;
+              await this.plugin.saveSettings();
+            })
+        );
+    }
 
     // Permissions Section.
     containerEl.createEl("h3", { text: "Permissions" });

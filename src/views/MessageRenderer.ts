@@ -23,7 +23,8 @@ export class MessageRenderer {
 
     // Role indicator.
     const roleEl = this.containerEl.createDiv({ cls: "claude-code-message-role" });
-    roleEl.setText(this.message.role === "user" ? "You" : "Claude");
+    const assistantName = this.plugin.settings.provider === "codex" ? "Codex" : "Claude";
+    roleEl.setText(this.message.role === "user" ? "You" : assistantName);
 
     // Content area.
     this.contentEl = this.containerEl.createDiv({ cls: "claude-code-message-content" });

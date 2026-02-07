@@ -33,6 +33,13 @@ const context = await esbuild.context({
     ...builtins,
   ],
   format: "cjs",
+  define: {
+    // Both Claude and Codex SDKs use import.meta.url to locate their CLI binaries.
+    // In CJS mode, esbuild replaces import.meta with {} causing fileURLToPath(undefined) to crash.
+    // We provide a dummy URL since both SDKs have explicit path overrides
+    // (pathToClaudeCodeExecutable / codexPathOverride) that bypass this resolution.
+    "import.meta.url": JSON.stringify("file:///obsidian-plugin-dummy"),
+  },
   target: "es2018",
   logLevel: "info",
   sourcemap: prod ? false : "inline",

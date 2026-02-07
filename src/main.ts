@@ -1,5 +1,9 @@
 import { Plugin, WorkspaceLeaf, Notice, ItemView } from "obsidian";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
 import { ClaudeCodeSettings, DEFAULT_SETTINGS, CHAT_VIEW_TYPE } from "./types";
+import { findClaudeExecutable } from "./utils/claudeExecutable";
 import { ChatView } from "./views/ChatView";
 import { ClaudeCodeSettingTab } from "./settings/SettingsTab";
 import { logger } from "./utils/Logger";
@@ -194,12 +198,27 @@ export default class ClaudeCodePlugin extends Plugin {
     }
   }
 
-  // Check if authentication is configured (API key or env vars).
+  // Check if authentication is configured (API key, env vars, or CLI auth).
   isApiKeyConfigured(): boolean {
+    if (this.settings.provider === "codex") {
+      // Check for API key or Codex CLI stored auth (~/.codex/auth.json).
+      if (this.settings.openaiApiKey || process.env.OPENAI_API_KEY) {
+        return true;
+      }
+      try {
+        const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+        return fs.existsSync(path.join(codexHome, "auth.json"));
+      } catch {
+        return false;
+      }
+    }
+    // Check explicit keys/env vars first, then fall back to checking if the CLI exists
+    // (the CLI handles its own auth, including Claude Max subscriptions).
     return !!(
       this.settings.apiKey ||
       process.env.ANTHROPIC_API_KEY ||
-      process.env.CLAUDE_CODE_OAUTH_TOKEN
+      process.env.CLAUDE_CODE_OAUTH_TOKEN ||
+      findClaudeExecutable()
     );
   }
 

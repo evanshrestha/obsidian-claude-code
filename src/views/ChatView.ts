@@ -3,7 +3,9 @@ import { CHAT_VIEW_TYPE, ChatMessage, ToolCall, Conversation, ErrorType } from "
 import type ClaudeCodePlugin from "../main";
 import { ChatInput } from "./ChatInput";
 import { MessageList } from "./MessageList";
-import { AgentController, classifyError } from "../agent/AgentController";
+import type { IAgentProvider } from "../interfaces/IAgentProvider";
+import { createAgentProvider } from "../agent/AgentProviderFactory";
+import { classifyError } from "../utils/errors";
 import { ConversationManager } from "../agent/ConversationManager";
 import { ConversationHistoryModal } from "./ConversationHistoryModal";
 import { logger } from "../utils/Logger";
@@ -17,7 +19,7 @@ export class ChatView extends ItemView {
   private chatInput!: ChatInput;
   private messages: ChatMessage[] = [];
   private isStreaming = false;
-  private agentController: AgentController;
+  private agentController: IAgentProvider;
   private conversationManager: ConversationManager;
   private streamingMessageId: string | null = null;
   private viewId: string;
@@ -29,7 +31,7 @@ export class ChatView extends ItemView {
     super(leaf);
     this.plugin = plugin;
     this.viewId = this.generateViewId();
-    this.agentController = new AgentController(plugin);
+    this.agentController = createAgentProvider(plugin);
     this.conversationManager = new ConversationManager(plugin);
     this.setupAgentEvents();
   }
@@ -65,9 +67,10 @@ export class ChatView extends ItemView {
       // Truncate long titles for tab display.
       const maxLen = 20;
       const title = conv.title.length > maxLen ? conv.title.slice(0, maxLen) + "..." : conv.title;
-      return `Claude: ${title}`;
+      const providerLabel = this.plugin.settings.provider === "codex" ? "Codex" : "Claude";
+      return `${providerLabel}: ${title}`;
     }
-    return "Claude Code";
+    return this.plugin.settings.provider === "codex" ? "Codex Code" : "Claude Code";
   }
 
   getIcon(): string {
@@ -140,14 +143,28 @@ export class ChatView extends ItemView {
     this.renderInputArea();
   }
 
+  // Re-create the agent provider and re-render after settings change (e.g. provider switch).
+  refreshProvider() {
+    logger.info("ChatView", "Refreshing provider", { provider: this.plugin.settings.provider });
+    this.agentController = createAgentProvider(this.plugin);
+    this.setupAgentEvents();
+    this.contentEl.empty();
+    this.renderView();
+  }
+
   private renderSetupNotice() {
     const noticeEl = this.contentEl.createDiv({ cls: "claude-code-setup-notice" });
 
+    const isCodex = this.plugin.settings.provider === "codex";
     const titleEl = noticeEl.createDiv({ cls: "claude-code-setup-notice-title" });
-    titleEl.setText("API Key Required");
+    titleEl.setText(isCodex ? "OpenAI Authentication Required" : "API Key Required");
 
     const descEl = noticeEl.createDiv();
-    descEl.setText("Please configure your Anthropic API key in settings to start chatting with Claude.");
+    descEl.setText(
+      isCodex
+        ? "Please run 'codex auth' in your terminal or configure your OpenAI API key in settings."
+        : "Please configure your Anthropic API key in settings to start chatting with Claude."
+    );
 
     const buttonEl = noticeEl.createEl("button", { cls: "mod-cta" });
     buttonEl.setText("Open Settings");
@@ -375,7 +392,8 @@ export class ChatView extends ItemView {
     titleEl.setText("Start a conversation");
 
     const descEl = emptyEl.createDiv({ cls: "claude-code-empty-state-description" });
-    descEl.setText("Ask Claude about your vault, get help with notes, or automate tasks. Use @ to mention files.");
+    const assistantName = this.plugin.settings.provider === "codex" ? "Codex" : "Claude";
+    descEl.setText(`Ask ${assistantName} about your vault, get help with notes, or automate tasks. Use @ to mention files.`);
   }
 
   private renderInputArea() {
@@ -670,16 +688,20 @@ export class ChatView extends ItemView {
     let suggestion: string | null = null;
 
     switch (errorType) {
-      case "auth":
+      case "auth": {
         displayMessage = "Authentication failed";
-        suggestion = "Check your API key in settings or verify your Claude Max subscription is active";
+        const isCodex = this.plugin.settings.provider === "codex";
+        suggestion = isCodex
+          ? "Check your OpenAI API key in settings or run 'codex auth' in your terminal"
+          : "Check your API key in settings or verify your Claude Max subscription is active";
         break;
+      }
       case "network":
         displayMessage = "Network error";
         suggestion = "Check your internet connection and try again";
         break;
       case "transient":
-        displayMessage = "Claude encountered an unexpected error";
+        displayMessage = "An unexpected error occurred";
         suggestion = "This usually resolves itself. Try again.";
         break;
       default:
@@ -827,6 +849,10 @@ export class ChatView extends ItemView {
     this.messages = [];
     this.agentController.clearHistory();
     this.conversationManager.clearCurrent();
+
+    // Re-create provider in case user changed provider in settings.
+    this.agentController = createAgentProvider(this.plugin);
+    this.setupAgentEvents();
 
     // Create new conversation.
     await this.conversationManager.createConversation();

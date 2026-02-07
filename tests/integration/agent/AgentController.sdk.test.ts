@@ -178,11 +178,12 @@ describe("AgentController SDK Integration", () => {
       const messages = createSDKConversationSequence("Resumed");
       testHarness = await createTestAgentController({ queryMessages: messages });
 
-      testHarness.controller.setSessionId("resume-session-789");
+      const validUuid = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
+      testHarness.controller.setSessionId(validUuid);
       await testHarness.controller.sendMessage("Continue");
 
       const queryCall = (mockQuery as Mock).mock.calls[0];
-      expect(queryCall[0].options.resume).toBe("resume-session-789");
+      expect(queryCall[0].options.resume).toBe(validUuid);
     });
   });
 

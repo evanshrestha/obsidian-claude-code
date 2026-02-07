@@ -1,9 +1,10 @@
-import type { MessageParam } from "@anthropic-ai/sdk/resources/messages";
 import type ClaudeCodePlugin from "../main";
 import { Conversation, ChatMessage } from "../types";
 import { logger } from "../utils/Logger";
 import { generateTitleWithHaiku } from "../utils/formatting";
 import { findClaudeExecutable } from "../utils/claudeExecutable";
+
+type HistoryEntry = Record<string, unknown>;
 
 // Storage directory name within the vault.
 const STORAGE_DIR = ".obsidian-claude-code";
@@ -12,7 +13,7 @@ const HISTORY_DIR = "history";
 
 // Stored conversation data.
 interface StoredConversation extends Conversation {
-  history: MessageParam[];
+  history: HistoryEntry[];
   displayMessages: ChatMessage[];
 }
 
@@ -185,7 +186,7 @@ export class ConversationManager {
   }
 
   // Add a message to the current conversation.
-  async addMessage(displayMessage: ChatMessage, historyEntry?: MessageParam) {
+  async addMessage(displayMessage: ChatMessage, historyEntry?: HistoryEntry) {
     logger.debug("ConversationManager", "addMessage called", { role: displayMessage.role, hasHistory: !!historyEntry });
 
     if (!this.currentConversation) {
@@ -276,7 +277,7 @@ export class ConversationManager {
   }
 
   // Get the message history for the API.
-  getHistory(): MessageParam[] {
+  getHistory(): HistoryEntry[] {
     return this.currentConversation?.history || [];
   }
 
@@ -287,7 +288,7 @@ export class ConversationManager {
   }
 
   // Set the history (from AgentController).
-  async setHistory(history: MessageParam[]) {
+  async setHistory(history: HistoryEntry[]) {
     if (this.currentConversation) {
       this.currentConversation.history = history;
       await this.saveConversation(this.currentConversation);
@@ -307,7 +308,7 @@ export class ConversationManager {
   async addMessageToConversation(
     conversationId: string,
     displayMessage: ChatMessage,
-    historyEntry?: MessageParam
+    historyEntry?: HistoryEntry
   ) {
     logger.debug("ConversationManager", "addMessageToConversation called", {
       conversationId,

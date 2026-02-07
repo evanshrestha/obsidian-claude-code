@@ -13,3 +13,4 @@ export type {
 } from "./IConversationStorage";
 export type { ILogger, LogLevel } from "./ILogger";
 export { createNoOpLogger, createConsoleLogger } from "./ILogger";
+export type { IAgentProvider } from "./IAgentProvider";

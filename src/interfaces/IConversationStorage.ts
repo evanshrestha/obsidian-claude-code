@@ -1,11 +1,9 @@
 import type { Conversation, ChatMessage } from "../types";
-import type { MessageParam } from "@anthropic-ai/sdk/resources/messages";
-
 /**
  * Stored conversation data with full history.
  */
 export interface StoredConversation extends Conversation {
-  history: MessageParam[];
+  history: Record<string, unknown>[];
   displayMessages: ChatMessage[];
 }
 
