@@ -109,7 +109,7 @@ export class ConversationManager {
 
     const conversation: StoredConversation = {
       id,
-      sessionId: id,
+      sessionId: "",
       title: title || `Conversation ${this.index.conversations.length + 1}`,
       createdAt: now,
       updatedAt: now,

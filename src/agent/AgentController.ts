@@ -73,6 +73,12 @@ export class AgentController {
     this.obsidianMcp = createObsidianMcpServer(this.app, this.vaultPath);
   }
 
+  // Check if a session ID is a valid UUID (required by Claude CLI for --resume).
+  private isValidSessionId(id: string | null): id is string {
+    if (!id) return false;
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  }
+
   private getVaultPath(): string {
     const adapter = this.plugin.app.vault.adapter as any;
     return adapter.basePath || "";
@@ -196,8 +202,8 @@ export class AgentController {
           // Budget limit from settings.
           maxBudgetUsd: this.plugin.settings.maxBudgetPerSession,
 
-          // Resume session if available.
-          resume: this.sessionId ?? undefined,
+          // Resume session if available (must be a valid UUID).
+          resume: this.isValidSessionId(this.sessionId) ? this.sessionId : undefined,
 
           // Permission handling.
           canUseTool: async (toolName, input) => {
