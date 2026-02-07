@@ -281,8 +281,9 @@ export class ConversationManager {
   }
 
   // Get display messages for the UI.
+  // Returns a shallow copy so ChatView's array is independent from stored data.
   getDisplayMessages(): ChatMessage[] {
-    return this.currentConversation?.displayMessages || [];
+    return [...(this.currentConversation?.displayMessages || [])];
   }
 
   // Set the history (from AgentController).
